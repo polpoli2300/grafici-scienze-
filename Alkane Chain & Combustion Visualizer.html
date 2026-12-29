@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alkane Chain & Combustion Visualizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    input[type="range"].alkane-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].alkane-slider::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 9999px;
+      background: #E4E4E7;
+    }
+    input[type="range"].alkane-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -6px;
+      height: 20px;
+      width: 20px;
+      border-radius: 9999px;
+      background: #B45309;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].alkane-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.1);
+    }
+  </style>
+</head>
+<body class="bg-stone-100 text-zinc-900 antialiased min-h-screen py-6 px-4 sm:px-6 lg:px-8">
+  <div class="max-w-5xl mx-auto">
+    <!-- Standalone Widget Container -->
+    <section aria-label="Alkane Chain and Combustion Visualizer" class="bg-white rounded-2xl border border-stone-200 shadow-sm p-5 sm:p-8 space-y-6">
+      <!-- Header -->
+      <header class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-stone-200 pb-5">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-widest text-amber-700">
+            Chemistry & Atmospheric Science Widget
+          </span>
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900 mt-1">
+            Alkane Chain &amp; Combustion Visualizer
+          </h1>
+          <p class="text-sm sm:text-base text-zinc-600 mt-1.5 max-w-2xl">
+            Explore saturated straight-chain alkanes (<span class="mono text-xs sm:text-sm font-medium bg-stone-100 px-1.5 py-0.5 rounded">C<sub>n</sub>H<sub>2n+2</sub></span>), homologous <span class="mono text-xs sm:text-sm">-CH<sub>2</sub>-</span> increments, complete oxidation, and how <span class="mono text-xs sm:text-sm">CO<sub>2</sub></span> absorbs outgoing infrared radiation.
+          </p>
+        </div>
+
+        <button
+          id="exportPngBtn"
+          type="button"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 active:scale-[0.99] text-white text-sm font-medium shadow-xs transition cursor-pointer shrink-0 self-start md:self-auto"
+        >
+          <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Export PNG</span>
+        </button>
+      </header>
+
+      <!-- Feedback Banner (replaces alert/confirm) -->
+      <div id="statusBanner" role="status" aria-live="polite" class="hidden rounded-xl px-4 py-3 text-xs sm:text-sm font-medium border transition-all"></div>
+
+      <!-- Chain Length Selector (n = 1 to 10) -->
+      <div class="bg-stone-50 rounded-xl border border-stone-200/90 p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <label for="chainLengthSlider" class="text-sm font-semibold text-zinc-800">
+            Select Alkane Chain Length (<span class="mono">n</span> = 1 to 10)
+          </label>
+          <span id="chainBadge" class="mono text-sm font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-900 self-start sm:self-auto">
+            n = 8 · Octane (C₈H₁₈)
+          </span>
+        </div>
+
+        <input
+          id="chainLengthSlider"
+          type="range"
+          min="1"
+          max="10"
+          step="1"
+          value="8"
+          class="alkane-slider w-full"
+        />
+
+        <!-- Quick n = 1..10 Buttons -->
+        <div id="quickChainButtons" class="grid grid-cols-5 sm:grid-cols-10 gap-1.5 pt-1">
+          <!-- Populated dynamically via JS for n = 1..10 -->
+        </div>
+      </div>
+
+      <!-- Live Formula, Physical Properties & Balanced Combustion Equation -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left: Molecular & Physical Profile -->
+        <div class="lg:col-span-5 rounded-xl border border-stone-200 bg-white p-4 sm:p-5 space-y-3.5">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            Homologous Series &amp; Physical Properties
+          </h2>
+
+          <div class="flex items-baseline justify-between border-b border-stone-100 pb-2.5">
+            <span class="text-sm text-zinc-600">Alkane Name:</span>
+            <span id="alkaneName" class="text-base font-bold text-zinc-900">Octane</span>
+          </div>
+
+          <div class="flex items-baseline justify-between border-b border-stone-100 pb-2.5">
+            <span class="text-sm text-zinc-600">Formula (<span class="mono text-xs">C<sub>n</sub>H<sub>2n+2</sub></span>):</span>
+            <span id="alkaneFormula" class="mono text-base font-semibold text-amber-700">C₈H₁₈</span>
+          </div>
+
+          <div class="flex items-baseline justify-between border-b border-stone-100 pb-2.5">
+            <span class="text-sm text-zinc-600">Room-Temp Phase (~20 °C):</span>
+            <span id="alkanePhase" class="text-sm font-semibold text-zinc-800 text-right">Liquid (gasoline range)</span>
+          </div>
+
+          <div class="flex items-baseline justify-between border-b border-stone-100 pb-2.5">
+            <span class="text-sm text-zinc-600">Homologous Step:</span>
+            <span class="mono text-xs font-medium text-zinc-700">+1 C, +2 H (-CH₂-)</span>
+          </div>
+
+          <p id="phaseNote" class="text-xs leading-relaxed text-zinc-600 pt-0.5">
+            Nonpolar C–H bonds make alkanes insoluble in water. While C₁–C₄ (methane to butane) are gases at room temperature, longer chains become denser liquids suited for fuel tanks.
+          </p>
+        </div>
+
+        <!-- Right: Balanced Complete Combustion & Stoichiometric Outputs -->
+        <div class="lg:col-span-7 rounded-xl border border-stone-200 bg-white p-4 sm:p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              Complete Combustion Equation &amp; Products
+            </h2>
+
+            <div class="rounded-xl bg-zinc-900 text-zinc-100 p-3.5 sm:p-4 overflow-x-auto">
+              <div class="text-[11px] uppercase tracking-wider text-amber-400 mb-1">
+                Balanced Reaction (1 mole of alkane)
+              </div>
+              <div id="balancedEquation" class="mono text-sm sm:text-base font-medium whitespace-nowrap">
+                C₈H₁₈ + 25/2 O₂ → 8 CO₂ + 9 H₂O
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5 sm:gap-3 pt-1">
+              <div class="rounded-xl bg-sky-50 border border-sky-200/80 p-3">
+                <span class="block text-[11px] font-medium text-sky-900">O₂ Required</span>
+                <span id="o2Amount" class="mono text-lg sm:text-xl font-bold text-sky-700 mt-0.5 block">12.5</span>
+                <span class="text-[11px] text-sky-800/80">moles O₂</span>
+              </div>
+
+              <div class="rounded-xl bg-amber-50 border border-amber-200/80 p-3">
+                <span class="block text-[11px] font-medium text-amber-900">CO₂ Emitted</span>
+                <span id="co2Amount" class="mono text-lg sm:text-xl font-bold text-amber-700 mt-0.5 block">8</span>
+                <span class="text-[11px] text-amber-800/80">moles CO₂</span>
+              </div>
+
+              <div class="rounded-xl bg-emerald-50 border border-emerald-200/80 p-3">
+                <span class="block text-[11px] font-medium text-emerald-900">H₂O Formed</span>
+                <span id="h2oAmount" class="mono text-lg sm:text-xl font-bold text-emerald-700 mt-0.5 block">9</span>
+                <span class="text-[11px] text-emerald-800/80">moles H₂O</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-stone-50 border border-stone-200/80 p-3 text-xs leading-relaxed text-zinc-600">
+            <strong class="font-semibold text-zinc-800">Radiative &amp; Structural Context:</strong>
+            Although <span class="mono">CO₂</span> is not toxic at typical ambient levels, its linear molecular geometry lets incoming solar radiation pass while absorbing and re-emitting outgoing infrared radiation—trapping heat and shifting Earth’s radiative balance. (Ring-shaped <span class="font-medium text-zinc-800">cycloalkanes</span> also accompany open-chain alkanes in fuels.)
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Canvas Chart & Molecular Chain Diagram -->
+      <div class="rounded-xl border border-stone-200 bg-stone-50/70 p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-900">
+              Interactive Visualization: Carbon Backbone &amp; Combustion Output Scaling (n = 1–10)
+            </h2>
+            <p class="text-xs text-zinc-600">
+              Hover or click any bar (n = 1 to 10) on the chart to inspect that chain length. Exporting PNG captures this visualization canvas.
+            </p>
+          </div>
+          <span id="canvasHoverInfo" class="mono text-xs text-amber-800 font-medium">
+            Active: n = 8 (8 CO₂, 9 H₂O)
+          </span>
+        </div>
+
+        <div class="w-full overflow-hidden rounded-xl border border-stone-200 bg-white">
+          <canvas id="alkaneCanvas" class="w-full h-auto block cursor-pointer"></canvas>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Alkane names and boiling-point context for n = 1..10
+      const ALKANES = {
+        1: { name: "Methane", bp: "-161.5 °C", phase: "Gas at room temp", note: "Simplest alkane (CH₄); gas at room temperature with nonpolar C–H bonds." },
+        2: { name: "Ethane", bp: "-88.6 °C", phase: "Gas at room temp", note: "Gaseous alkane (C₂H₆); differs from methane by one -CH₂- unit." },
+        3: { name: "Propane", bp: "-42.1 °C", phase: "Gas at room temp", note: "Gaseous alkane (C₃H₈); readily liquefied under pressure." },
+        4: { name: "Butane", bp: "-0.5 °C", phase: "Gas at room temp", note: "Last of the C₁–C₄ gaseous alkanes at ~20 °C; longer chains become liquids." },
+        5: { name: "Pentane", bp: "36.1 °C", phase: "Volatile liquid", note: "First liquid alkane at room temperature; low boiling point due to weak dispersion forces." },
+        6: { name: "Hexane", bp: "68.7 °C", phase: "Liquid (light solvent)", note: "Insoluble in water because C–H bonds are largely nonpolar." },
+        7: { name: "Heptane", bp: "98.4 °C", phase: "Liquid (fuel component)", note: "Liquid hydrocarbon chain that oxidizes to CO₂ and H₂O during complete combustion." },
+        8: { name: "Octane", bp: "125.6 °C", phase: "Liquid (gasoline range)", note: "Representative liquid alkane in gasoline; burning releases thermal energy plus CO₂ and H₂O." },
+        9: { name: "Nonane", bp: "150.8 °C", phase: "Denser liquid", note: "Longer chain with higher boiling point and greater carbon output per molecule." },
+        10: { name: "Decane", bp: "174.1 °C", phase: "Denser liquid", note: "Ten-carbon alkane (C₁₀H₂₂) illustrating rising liquid density and CO₂ yield." }
+      };
+
+      const SUBSCRIPTS = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"];
+      function toSub(num) {
+        return String(num).split("").map((d) => SUBSCRIPTS[Number(d)] ?? d).join("");
+      }
+
+      function formatO2Coeff(n) {
+        const numerator = 3 * n + 1;
+        if (numerator % 2 === 0) {
+          return String(numerator / 2);
+        }
+        return `${numerator}/2`;
+      }
+
+      let currentN = 8;
+      let hoveredN = null;
+      let barHitBoxes = [];
+
+      const slider = document.getElementById("chainLengthSlider");
+      const quickButtonsContainer = document.getElementById("quickChainButtons");
+      const chainBadge = document.getElementById("chainBadge");
+      const alkaneNameEl = document.getElementById("alkaneName");
+      const alkaneFormulaEl = document.getElementById("alkaneFormula");
+      const alkanePhaseEl = document.getElementById("alkanePhase");
+      const phaseNoteEl = document.getElementById("phaseNote");
+      const balancedEquationEl = document.getElementById("balancedEquation");
+      const o2AmountEl = document.getElementById("o2Amount");
+      const co2AmountEl = document.getElementById("co2Amount");
+      const h2oAmountEl = document.getElementById("h2oAmount");
+      const canvasHoverInfoEl = document.getElementById("canvasHoverInfo");
+      const canvas = document.getElementById("alkaneCanvas");
+      const ctx = canvas.getContext("2d");
+      const exportPngBtn = document.getElementById("exportPngBtn");
+      const statusBanner = document.getElementById("statusBanner");
+
+      function showStatus(message, isError) {
+        statusBanner.textContent = message;
+        statusBanner.className = isError
+          ? "rounded-xl px-4 py-3 text-xs sm:text-sm font-medium border bg-rose-50 text-rose-900 border-rose-200 block"
+          : "rounded-xl px-4 py-3 text-xs sm:text-sm font-medium border bg-emerald-50 text-emerald-900 border-emerald-200 block";
+      }
+
+      // Build quick selector buttons n = 1..10
+      for (let n = 1; n <= 10; n++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.n = String(n);
+        btn.textContent = `n=${n}`;
+        btn.className = "quick-n-btn py-1.5 rounded-lg mono text-xs font-semibold border transition cursor-pointer";
+        btn.addEventListener("click", () => setChainLength(n));
+        quickButtonsContainer.appendChild(btn);
+      }
+
+      function updateQuickButtons() {
+        const buttons = quickButtonsContainer.querySelectorAll(".quick-n-btn");
+        buttons.forEach((btn) => {
+          const val = Number(btn.dataset.n);
+          if (val === currentN) {
+            btn.className = "quick-n-btn py-1.5 rounded-lg mono text-xs font-semibold border bg-amber-700 text-white border-amber-700 shadow-2xs transition cursor-pointer";
+          } else {
+            btn.className = "quick-n-btn py-1.5 rounded-lg mono text-xs font-semibold border bg-white text-zinc-700 border-stone-200 hover:border-amber-500 hover:text-amber-800 transition cursor-pointer";
+          }
+        });
+      }
+
+      function updateTextReadouts() {
+        const info = ALKANES[currentN];
+        const hCount = 2 * currentN + 2;
+        const o2Decimal = (3 * currentN + 1) / 2;
+        const h2oCount = currentN + 1;
+        const formulaStr = `C${toSub(currentN)}H${toSub(hCount)}`;
+
+        slider.value = String(currentN);
+        chainBadge.textContent = `n = ${currentN} · ${info.name} (${formulaStr})`;
+        alkaneNameEl.textContent = info.name;
+        alkaneFormulaEl.textContent = formulaStr;
+        alkanePhaseEl.textContent = `${info.phase} (b.p. ${info.bp})`;
+        phaseNoteEl.textContent = info.note;
+
+        balancedEquationEl.textContent =
+          `${formulaStr} + ${formatO2Coeff(currentN)} O₂ → ${currentN} CO₂ + ${h2oCount} H₂O`;
+
+        o2AmountEl.textContent = String(o2Decimal);
+        co2AmountEl.textContent = String(currentN);
+        h2oAmountEl.textContent = String(h2oCount);
+
+        const activeInspectN = hoveredN ?? currentN;
+        const inspectCo2 = activeInspectN;
+        const inspectH2o = activeInspectN + 1;
+        canvasHoverInfoEl.textContent =
+          `Inspecting: n = ${activeInspectN} (${ALKANES[activeInspectN].name}) · ${inspectCo2} CO₂, ${inspectH2o} H₂O`;
+
+        updateQuickButtons();
+      }
+
+      function drawVisualization() {
+        const containerWidth = canvas.parentElement ? canvas.parentElement.clientWidth : 800;
+        const logicalWidth = Math.max(340, Math.min(920, containerWidth));
+        const logicalHeight = 360;
+        const dpr = window.devicePixelRatio || 1;
+
+        canvas.width = Math.round(logicalWidth * dpr);
+        canvas.height = Math.round(logicalHeight * dpr);
+        canvas.style.height = `${logicalHeight}px`;
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Clean background for high-quality PNG export
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+        const info = ALKANES[currentN];
+        const hCount = 2 * currentN + 2;
+
+        // Top panel: Carbon Backbone Diagram for currentN
+        ctx.fillStyle = "#18181B";
+        ctx.font = "600 13px Inter, sans-serif";
+        ctx.fillText(
+          `Carbon Backbone: ${info.name} (C${toSub(currentN)}H${toSub(hCount)}) · ${currentN - 1} C–C single bonds`,
+          18,
+          26
+        );
+
+        const chainY = 66;
+        const availChainWidth = logicalWidth - 36;
+        const stepX = currentN > 1 ? Math.min(68, (availChainWidth - 44) / (currentN - 1)) : 0;
+        const totalChainSpan = (currentN - 1) * stepX + 36;
+        const startChainX = Math.max(36, (logicalWidth - totalChainSpan) / 2 + 18);
+
+        for (let i = 0; i < currentN; i++) {
+          const cx = startChainX + i * stepX;
+
+          if (i < currentN - 1) {
+            const nextX = startChainX + (i + 1) * stepX;
+            ctx.strokeStyle = "#D97706";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(cx + 15, chainY);
+            ctx.lineTo(nextX - 15, chainY);
+            ctx.stroke();
+          }
+
+          // Carbon atom circle
+          ctx.fillStyle = i === currentN - 1 && currentN > 1 ? "#B45309" : "#27272A";
+          ctx.beginPath();
+          ctx.arc(cx, chainY, 15, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "600 11px JetBrains Mono, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("C", cx, chainY);
+
+          // Hydrogen count label above/below
+          const hOnCarbon = i === 0 || i === currentN - 1 ? 3 : 2;
+          ctx.fillStyle = "#52525B";
+          ctx.font = "500 10px JetBrains Mono, monospace";
+          ctx.fillText(`H${toSub(hOnCarbon)}`, cx, chainY - 24);
+        }
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+
+        // Divider between backbone and bar chart
+        ctx.strokeStyle = "#E4E4E7";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(18, 112);
+        ctx.lineTo(logicalWidth - 18, 112);
+        ctx.stroke();
+
+        // Bottom panel: Bar chart of CO2 and H2O moles for n = 1..10
+        ctx.fillStyle = "#18181B";
+        ctx.font = "600 13px Inter, sans-serif";
+        ctx.fillText("Combustion Products per Mole of Alkane (n = 1 to 10)", 18, 134);
+
+        // Legend
+        const legendX = logicalWidth - 185;
+        ctx.fillStyle = "#D97706";
+        ctx.fillRect(legendX, 124, 10, 10);
+        ctx.fillStyle = "#3F3F46";
+        ctx.font = "500 11px Inter, sans-serif";
+        ctx.fillText("CO₂ moles (n)", legendX + 15, 133);
+
+        ctx.fillStyle = "#059669";
+        ctx.fillRect(legendX + 92, 124, 10, 10);
+        ctx.fillText("H₂O moles (n+1)", legendX + 107, 133);
+
+        const chartLeft = 46;
+        const chartRight = logicalWidth - 20;
+        const chartTop = 152;
+        const chartBottom = logicalHeight - 36;
+        const chartW = chartRight - chartLeft;
+        const chartH = chartBottom - chartTop;
+        const maxMoles = 12; // max H2O for n=10 is 11
+
+        // Horizontal gridlines (0, 4, 8, 12)
+        [0, 4, 8, 12].forEach((val) => {
+          const y = chartBottom - (val / maxMoles) * chartH;
+          ctx.strokeStyle = val === 0 ? "#A1A1AA" : "#F4F4F5";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(chartLeft, y);
+          ctx.lineTo(chartRight, y);
+          ctx.stroke();
+
+          ctx.fillStyle = "#71717A";
+          ctx.font = "500 10px JetBrains Mono, monospace";
+          ctx.textAlign = "right";
+          ctx.fillText(String(val), chartLeft - 8, y + 3);
+        });
+
+        barHitBoxes = [];
+        const groupWidth = chartW / 10;
+        const barWidth = Math.min(16, Math.max(7, groupWidth * 0.28));
+
+        for (let n = 1; n <= 10; n++) {
+          const gx = chartLeft + (n - 1) * groupWidth;
+          const isSelected = n === currentN;
+          const isHovered = n === hoveredN;
+
+          if (isSelected || isHovered) {
+            ctx.fillStyle = isSelected ? "rgba(217, 119, 6, 0.10)" : "rgba(24, 24, 27, 0.05)";
+            ctx.fillRect(gx + 2, chartTop, groupWidth - 4, chartH);
+          }
+
+          const co2H = (n / maxMoles) * chartH;
+          const h2oH = ((n + 1) / maxMoles) * chartH;
+
+          const centerGroup = gx + groupWidth / 2;
+          const co2X = centerGroup - barWidth - 1.5;
+          const h2oX = centerGroup + 1.5;
+
+          // CO2 bar
+          ctx.fillStyle = isSelected ? "#B45309" : "#F59E0B";
+          ctx.fillRect(co2X, chartBottom - co2H, barWidth, co2H);
+
+          // H2O bar
+          ctx.fillStyle = isSelected ? "#047857" : "#10B981";
+          ctx.fillRect(h2oX, chartBottom - h2oH, barWidth, h2oH);
+
+          // X-axis label
+          ctx.fillStyle = isSelected ? "#B45309" : "#3F3F46";
+          ctx.font = isSelected ? "700 11px JetBrains Mono, monospace" : "500 10px JetBrains Mono, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(`n=${n}`, centerGroup, chartBottom + 15);
+
+          barHitBoxes.push({
+            n,
+            x: gx,
+            y: chartTop,
+            w: groupWidth,
+            h: chartBottom - chartTop + 20
+          });
+        }
+
+        ctx.restore();
+      }
+
+      function setChainLength(n) {
+        const clamped = Math.max(1, Math.min(10, Number(n) || 1));
+        currentN = clamped;
+        updateTextReadouts();
+        drawVisualization();
+      }
+
+      slider.addEventListener("input", (e) => setChainLength(e.target.value));
+
+      function getCanvasCoords(evt) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = (rect.width > 0 ? Math.max(340, Math.min(920, rect.width)) : canvas.width) / rect.width;
+        return {
+          x: (evt.clientX - rect.left) * scaleX,
+          y: evt.clientY - rect.top
+        };
+      }
+
+      canvas.addEventListener("mousemove", (evt) => {
+        const pt = getCanvasCoords(evt);
+        const hit = barHitBoxes.find((b) => pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h);
+        const nextHover = hit ? hit.n : null;
+        if (nextHover !== hoveredN) {
+          hoveredN = nextHover;
+          updateTextReadouts();
+          drawVisualization();
+        }
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        if (hoveredN !== null) {
+          hoveredN = null;
+          updateTextReadouts();
+          drawVisualization();
+        }
+      });
+
+      canvas.addEventListener("click", (evt) => {
+        const pt = getCanvasCoords(evt);
+        const hit = barHitBoxes.find((b) => pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h);
+        if (hit) {
+          setChainLength(hit.n);
+        }
+      });
+
+      exportPngBtn.addEventListener("click", () => {
+        try {
+          drawVisualization();
+          const dataUrl = canvas.toDataURL("image/png", 1.0);
+          const link = document.createElement("a");
+          const alkaneSlug = ALKANES[currentN].name.toLowerCase();
+          link.download = `alkane-combustion-n${currentN}-${alkaneSlug}.png`;
+          link.href = dataUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showStatus(`Exported PNG for n = ${currentN} (${ALKANES[currentN].name}).`, false);
+        } catch (err) {
+          showStatus("Unable to export PNG in this browser context.", true);
+        }
+      });
+
+      window.addEventListener("resize", drawVisualization, { passive: true });
+
+      setChainLength(8);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keeling Curve Calculus Explorer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+  </style>
+</head>
+<body class="bg-stone-100 text-zinc-900 antialiased min-h-screen py-4 px-3 sm:py-6 sm:px-6">
+  <div class="max-w-5xl mx-auto">
+    <main class="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 sm:p-7 space-y-6">
+      <!-- Header & Export Action -->
+      <header class="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-stone-200 pb-5">
+        <div class="space-y-1.5">
+          <span class="inline-block text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700">
+            Mathematics &middot; Keeling Curve
+          </span>
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900">
+            Keeling Curve Calculus Explorer
+          </h1>
+          <p class="text-xs sm:text-sm text-zinc-600 max-w-2xl leading-relaxed">
+            Ten-year atmospheric <span class="mono font-medium text-zinc-800">CO₂</span> intervals (<span class="mono">t = 10 yrs</span>): inspect concentration <span class="mono font-medium text-zinc-800">C(t)</span>, average rate <span class="mono font-medium text-zinc-800">C&prime;(t)</span>, and average acceleration <span class="mono font-medium text-zinc-800">C&Prime;(t)</span>.
+          </p>
+        </div>
+
+        <button
+          id="exportPngBtn"
+          type="button"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 active:scale-[0.99] text-white text-xs sm:text-sm font-medium transition cursor-pointer shrink-0 self-start"
+        >
+          <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Export PNG</span>
+        </button>
+      </header>
+
+      <!-- Non-blocking Status Banner -->
+      <div id="statusBanner" role="status" aria-live="polite" class="hidden rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium border"></div>
+
+      <!-- View Mode Toggles & Hover Readout Bar -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-stone-50 border border-stone-200/90 rounded-xl p-3 sm:p-4">
+        <div role="group" aria-label="Calculus view selector" class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            data-mode="concentration"
+            class="mode-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-amber-700 text-white shadow-2xs"
+          >
+            Concentration C(t)
+          </button>
+          <button
+            type="button"
+            data-mode="rate"
+            class="mode-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-zinc-700 border border-stone-200 hover:border-amber-500 hover:text-amber-800"
+          >
+            First Derivative C&prime;(t)
+          </button>
+          <button
+            type="button"
+            data-mode="acceleration"
+            class="mode-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-zinc-700 border border-stone-200 hover:border-emerald-500 hover:text-emerald-800"
+          >
+            Second Derivative C&Prime;(t)
+          </button>
+        </div>
+
+        <div id="hoverReadout" class="mono text-xs sm:text-[13px] text-zinc-700 bg-white border border-stone-200 rounded-lg px-3 py-2">
+          Hover or tap a point or interval to inspect exact values.
+        </div>
+      </div>
+
+      <!-- Interactive Canvas Chart -->
+      <div class="rounded-xl border border-stone-200 bg-white p-2 sm:p-4">
+        <div class="w-full overflow-hidden rounded-lg">
+          <canvas id="keelingCanvas" class="w-full h-auto block cursor-crosshair touch-none"></canvas>
+        </div>
+      </div>
+
+      <!-- 10-Year Interval Data Table -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            10-Year Interval Dataset (t = 10 yrs)
+          </h2>
+          <span class="text-[11px] text-zinc-500">Click a row to highlight</span>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-stone-200">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-stone-100 text-zinc-800 border-b border-stone-200">
+                <th class="py-3 px-3.5 sm:px-4 font-semibold">Interval (t=10yrs)</th>
+                <th class="py-3 px-3.5 sm:px-4 font-semibold">Illustrative &Delta;C</th>
+                <th class="py-3 px-3.5 sm:px-4 font-semibold">Average rate C&prime;(t)</th>
+                <th class="py-3 px-3.5 sm:px-4 font-semibold">Average acceleration C&Prime;(t)</th>
+              </tr>
+            </thead>
+            <tbody id="datasetTableBody" class="divide-y divide-stone-200 text-zinc-700">
+              <!-- Populated by JavaScript -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Concise Interpretive Note -->
+      <p class="text-xs text-zinc-500 leading-relaxed pt-1">
+        Stabilizing atmospheric <span class="mono">CO₂</span> requires driving the first derivative <span class="mono">C&prime;(t)</span> toward zero, rather than merely reducing positive acceleration <span class="mono">C&Prime;(t)</span>.
+      </p>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // 10-year interval dataset
+      const INTERVALS = [
+        {
+          id: 0,
+          label: "1986–1996",
+          startYear: 1986,
+          endYear: 1996,
+          startC: 347,
+          endC: 362,
+          deltaC: "+15ppm",
+          deltaRangeText: "+15ppm (347 to 362ppm)",
+          rateNum: 1.5,
+          rateText: "+1.5ppm/yr",
+          accelNum: null,
+          accelText: "—"
+        },
+        {
+          id: 1,
+          label: "1996–2006",
+          startYear: 1996,
+          endYear: 2006,
+          startC: 362,
+          endC: 382,
+          deltaC: "+20ppm",
+          deltaRangeText: "+20ppm (362 to 382ppm)",
+          rateNum: 2.0,
+          rateText: "+2.0ppm/yr",
+          accelNum: 0.05,
+          accelText: "+0.05ppm/yr²"
+        },
+        {
+          id: 2,
+          label: "2006–2016",
+          startYear: 2006,
+          endYear: 2016,
+          startC: 382,
+          endC: 404,
+          deltaC: "+22ppm",
+          deltaRangeText: "+22ppm (382 to 404ppm)",
+          rateNum: 2.2,
+          rateText: "+2.2ppm/yr",
+          accelNum: 0.02,
+          accelText: "+0.02ppm/yr²"
+        },
+        {
+          id: 3,
+          label: "2016–2026",
+          startYear: 2016,
+          endYear: 2026,
+          startC: 404,
+          endC: 428,
+          deltaC: "+24ppm",
+          deltaRangeText: "+24ppm (404 to 428ppm)",
+          rateNum: 2.4,
+          rateText: "+2.4ppm/yr",
+          accelNum: 0.02,
+          accelText: "+0.02ppm/yr²"
+        }
+      ];
+
+      // Milestone points for Concentration C(t)
+      const MILESTONE_POINTS = [
+        { year: 1986, ppm: 347, intervalIdx: 0 },
+        { year: 1996, ppm: 362, intervalIdx: 0 },
+        { year: 2006, ppm: 382, intervalIdx: 1 },
+        { year: 2016, ppm: 404, intervalIdx: 2 },
+        { year: 2026, ppm: 428, intervalIdx: 3 }
+      ];
+
+      let activeMode = "concentration"; // "concentration" | "rate" | "acceleration"
+      let selectedIntervalIdx = 3;
+      let hoveredTarget = null; // { type: "point" | "interval", index: number } | null
+      let hitTargets = [];
+
+      const modeButtons = Array.from(document.querySelectorAll(".mode-btn"));
+      const hoverReadout = document.getElementById("hoverReadout");
+      const tableBody = document.getElementById("datasetTableBody");
+      const canvas = document.getElementById("keelingCanvas");
+      const ctx = canvas.getContext("2d");
+      const exportPngBtn = document.getElementById("exportPngBtn");
+      const statusBanner = document.getElementById("statusBanner");
+
+      function showStatus(msg, isError) {
+        statusBanner.textContent = msg;
+        statusBanner.className = isError
+          ? "rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium border bg-rose-50 text-rose-900 border-rose-200 block"
+          : "rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium border bg-emerald-50 text-emerald-900 border-emerald-200 block";
+      }
+
+      function renderTable() {
+        tableBody.innerHTML = "";
+        INTERVALS.forEach((row, idx) => {
+          const tr = document.createElement("tr");
+          const isSelected = idx === selectedIntervalIdx;
+          const isHovered = hoveredTarget && hoveredTarget.type === "interval" && hoveredTarget.index === idx;
+          tr.className = [
+            "transition-colors cursor-pointer",
+            isSelected ? "bg-amber-50/90" : isHovered ? "bg-stone-100/80" : "hover:bg-stone-50"
+          ].join(" ");
+
+          tr.innerHTML = `
+            <td class="py-3 px-3.5 sm:px-4 mono font-semibold text-zinc-900 whitespace-nowrap">${row.label}</td>
+            <td class="py-3 px-3.5 sm:px-4 mono text-zinc-700">${row.deltaRangeText}</td>
+            <td class="py-3 px-3.5 sm:px-4 mono font-semibold text-amber-800 whitespace-nowrap">${row.rateText}</td>
+            <td class="py-3 px-3.5 sm:px-4 mono font-medium ${row.accelNum !== null ? "text-emerald-700" : "text-zinc-400"} whitespace-nowrap">${row.accelText}</td>
+          `;
+
+          tr.addEventListener("mouseenter", () => {
+            hoveredTarget = { type: "interval", index: idx };
+            updateHoverReadout();
+            drawChart();
+          });
+
+          tr.addEventListener("mouseleave", () => {
+            hoveredTarget = null;
+            updateHoverReadout();
+            drawChart();
+          });
+
+          tr.addEventListener("click", () => {
+            selectedIntervalIdx = idx;
+            renderTable();
+            updateHoverReadout();
+            drawChart();
+          });
+
+          tableBody.appendChild(tr);
+        });
+      }
+
+      function updateHoverReadout() {
+        if (hoveredTarget && hoveredTarget.type === "point") {
+          const pt = MILESTONE_POINTS[hoveredTarget.index];
+          const iv = INTERVALS[pt.intervalIdx];
+          hoverReadout.innerHTML = `<span class="font-semibold text-zinc-900">Year ${pt.year}:</span> ${pt.ppm}ppm &middot; Interval ${iv.label} (${iv.rateText})`;
+          return;
+        }
+
+        const idx = hoveredTarget && hoveredTarget.type === "interval" ? hoveredTarget.index : selectedIntervalIdx;
+        const iv = INTERVALS[idx];
+        const prefix = hoveredTarget && hoveredTarget.type === "interval" ? "Hover" : "Selected";
+        hoverReadout.innerHTML = `<span class="font-semibold text-amber-800">${prefix} ${iv.label}:</span> ${iv.deltaRangeText} &middot; C&prime;(t) ${iv.rateText} &middot; C&Prime;(t) ${iv.accelText}`;
+      }
+
+      function updateModeButtons() {
+        modeButtons.forEach((btn) => {
+          const mode = btn.dataset.mode;
+          const isActive = mode === activeMode;
+          if (isActive && mode === "acceleration") {
+            btn.className = "mode-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-emerald-700 text-white shadow-2xs";
+          } else if (isActive) {
+            btn.className = "mode-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-amber-700 text-white shadow-2xs";
+          } else {
+            btn.className = "mode-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white text-zinc-700 border border-stone-200 hover:border-amber-500 hover:text-amber-800";
+          }
+        });
+      }
+
+      function getLogicalSize() {
+        const w = canvas.parentElement ? canvas.parentElement.clientWidth : 800;
+        const logicalWidth = Math.max(320, Math.min(920, w));
+        const logicalHeight = logicalWidth < 520 ? 310 : 350;
+        return { logicalWidth, logicalHeight };
+      }
+
+      function drawChart() {
+        const { logicalWidth, logicalHeight } = getLogicalSize();
+        const dpr = window.devicePixelRatio || 1;
+
+        canvas.width = Math.round(logicalWidth * dpr);
+        canvas.height = Math.round(logicalHeight * dpr);
+        canvas.style.height = `${logicalHeight}px`;
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // White canvas background so exported PNG is crisp and legible
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+        const padLeft = 58;
+        const padRight = 22;
+        const padTop = 44;
+        const padBottom = 42;
+        const plotW = logicalWidth - padLeft - padRight;
+        const plotH = logicalHeight - padTop - padBottom;
+
+        hitTargets = [];
+
+        // Title inside chart (helpful for PNG export)
+        ctx.fillStyle = "#18181B";
+        ctx.font = "600 13px Inter, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+
+        if (activeMode === "concentration") {
+          ctx.fillText("Atmospheric CO₂ Concentration C(t) — 10-Year Milestones (1986–2026)", padLeft, 22);
+        } else if (activeMode === "rate") {
+          ctx.fillText("Average Rate of Change C′(t) [ppm/yr] Across 10-Year Intervals", padLeft, 22);
+        } else {
+          ctx.fillText("Average Acceleration C″(t) [ppm/yr²] Across Intervals (1996–2026)", padLeft, 22);
+        }
+
+        const xForYear = (yr) => padLeft + ((yr - 1986) / (2026 - 1986)) * plotW;
+
+        if (activeMode === "concentration") {
+          const minY = 340;
+          const maxY = 435;
+          const yForVal = (v) => padTop + plotH - ((v - minY) / (maxY - minY)) * plotH;
+
+          // Highlight active/hovered interval band
+          const highlightIdx = hoveredTarget && hoveredTarget.type === "interval" ? hoveredTarget.index : selectedIntervalIdx;
+          const activeIv = INTERVALS[highlightIdx];
+          const bandX1 = xForYear(activeIv.startYear);
+          const bandX2 = xForYear(activeIv.endYear);
+          ctx.fillStyle = "rgba(180, 83, 9, 0.08)";
+          ctx.fillRect(bandX1, padTop, bandX2 - bandX1, plotH);
+
+          // Horizontal grid lines
+          [340, 360, 380, 400, 420, 435].forEach((tick) => {
+            const y = yForVal(tick);
+            ctx.strokeStyle = tick === 340 ? "#A1A1AA" : "#E4E4E7";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(padLeft, y);
+            ctx.lineTo(padLeft + plotW, y);
+            ctx.stroke();
+
+            ctx.fillStyle = "#52525B";
+            ctx.font = "500 10px JetBrains Mono, monospace";
+            ctx.textAlign = "right";
+            ctx.fillText(`${tick}`, padLeft - 8, y + 3);
+          });
+
+          // Vertical grid lines & year labels
+          [1986, 1996, 2006, 2016, 2026].forEach((yr) => {
+            const x = xForYear(yr);
+            ctx.strokeStyle = "#F4F4F5";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x, padTop);
+            ctx.lineTo(x, padTop + plotH);
+            ctx.stroke();
+
+            ctx.fillStyle = "#3F3F46";
+            ctx.font = "500 11px JetBrains Mono, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(String(yr), x, padTop + plotH + 18);
+          });
+
+          // Concentration curve C(t)
+          ctx.strokeStyle = "#B45309";
+          ctx.lineWidth = 2.75;
+          ctx.beginPath();
+          MILESTONE_POINTS.forEach((pt, i) => {
+            const x = xForYear(pt.year);
+            const y = yForVal(pt.ppm);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+
+          // Milestone points + labels
+          MILESTONE_POINTS.forEach((pt, i) => {
+            const x = xForYear(pt.year);
+            const y = yForVal(pt.ppm);
+            const isHovered = hoveredTarget && hoveredTarget.type === "point" && hoveredTarget.index === i;
+
+            ctx.fillStyle = isHovered ? "#92400E" : "#FFFFFF";
+            ctx.strokeStyle = "#B45309";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(x, y, isHovered ? 6.5 : 4.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = "#18181B";
+            ctx.font = "600 10px JetBrains Mono, monospace";
+            ctx.textAlign = i === MILESTONE_POINTS.length - 1 ? "right" : "center";
+            ctx.fillText(`${pt.ppm}ppm`, x, y - 10);
+
+            hitTargets.push({
+              type: "point",
+              index: i,
+              x,
+              y,
+              radius: 16
+            });
+          });
+        } else if (activeMode === "rate") {
+          const minY = 0;
+          const maxY = 2.8;
+          const yForVal = (v) => padTop + plotH - ((v - minY) / (maxY - minY)) * plotH;
+
+          [0, 0.7, 1.4, 2.1, 2.8].forEach((tick) => {
+            const y = yForVal(tick);
+            ctx.strokeStyle = tick === 0 ? "#A1A1AA" : "#E4E4E7";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(padLeft, y);
+            ctx.lineTo(padLeft + plotW, y);
+            ctx.stroke();
+
+            ctx.fillStyle = "#52525B";
+            ctx.font = "500 10px JetBrains Mono, monospace";
+            ctx.textAlign = "right";
+            ctx.fillText(tick.toFixed(1), padLeft - 8, y + 3);
+          });
+
+          const slotW = plotW / INTERVALS.length;
+          INTERVALS.forEach((iv, idx) => {
+            const x1 = xForYear(iv.startYear);
+            const x2 = xForYear(iv.endYear);
+            const spanW = x2 - x1;
+            const barW = Math.min(54, spanW * 0.52);
+            const barX = x1 + (spanW - barW) / 2;
+            const barTop = yForVal(iv.rateNum);
+            const barH = Math.max(2, yForVal(0) - barTop);
+
+            const isSelected = idx === selectedIntervalIdx;
+            const isHovered = hoveredTarget && hoveredTarget.type === "interval" && hoveredTarget.index === idx;
+
+            ctx.fillStyle = isSelected || isHovered ? "#B45309" : "#D97706";
+            ctx.fillRect(barX, barTop, barW, barH);
+
+            ctx.fillStyle = "#18181B";
+            ctx.font = "600 10px JetBrains Mono, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(iv.rateText, x1 + spanW / 2, barTop - 7);
+
+            ctx.fillStyle = "#3F3F46";
+            ctx.font = "500 10px JetBrains Mono, monospace";
+            ctx.fillText(iv.label, x1 + spanW / 2, padTop + plotH + 18);
+
+            hitTargets.push({
+              type: "interval",
+              index: idx,
+              x: x1,
+              y: padTop,
+              w: spanW,
+              h: plotH + 22
+            });
+          });
+        } else {
+          // Second derivative C''(t)
+          const minY = 0;
+          const maxY = 0.065;
+          const yForVal = (v) => padTop + plotH - ((v - minY) / (maxY - minY)) * plotH;
+
+          [0, 0.02, 0.04, 0.06].forEach((tick) => {
+            const y = yForVal(tick);
+            ctx.strokeStyle = tick === 0 ? "#A1A1AA" : "#E4E4E7";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(padLeft, y);
+            ctx.lineTo(padLeft + plotW, y);
+            ctx.stroke();
+
+            ctx.fillStyle = "#52525B";
+            ctx.font = "500 10px JetBrains Mono, monospace";
+            ctx.textAlign = "right";
+            ctx.fillText(tick.toFixed(2), padLeft - 8, y + 3);
+          });
+
+          INTERVALS.forEach((iv, idx) => {
+            const x1 = xForYear(iv.startYear);
+            const x2 = xForYear(iv.endYear);
+            const spanW = x2 - x1;
+            const centerX = x1 + spanW / 2;
+
+            ctx.fillStyle = "#3F3F46";
+            ctx.font = "500 10px JetBrains Mono, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(iv.label, centerX, padTop + plotH + 18);
+
+            if (iv.accelNum !== null) {
+              const barW = Math.min(54, spanW * 0.52);
+              const barX = centerX - barW / 2;
+              const barTop = yForVal(iv.accelNum);
+              const barH = Math.max(2, yForVal(0) - barTop);
+              const isSelected = idx === selectedIntervalIdx;
+              const isHovered = hoveredTarget && hoveredTarget.type === "interval" && hoveredTarget.index === idx;
+
+              ctx.fillStyle = isSelected || isHovered ? "#047857" : "#10B981";
+              ctx.fillRect(barX, barTop, barW, barH);
+
+              ctx.fillStyle = "#065F46";
+              ctx.font = "600 10px JetBrains Mono, monospace";
+              ctx.fillText(iv.accelText, centerX, barTop - 7);
+            } else {
+              ctx.fillStyle = "#71717A";
+              ctx.font = "500 10px JetBrains Mono, monospace";
+              ctx.fillText("N/A (—)", centerX, yForVal(0) - 10);
+            }
+
+            hitTargets.push({
+              type: "interval",
+              index: idx,
+              x: x1,
+              y: padTop,
+              w: spanW,
+              h: plotH + 22
+            });
+          });
+        }
+
+        ctx.restore();
+      }
+
+      function getPointerCoords(evt) {
+        const rect = canvas.getBoundingClientRect();
+        const { logicalWidth } = getLogicalSize();
+        const scaleX = rect.width > 0 ? logicalWidth / rect.width : 1;
+        return {
+          x: (evt.clientX - rect.left) * scaleX,
+          y: evt.clientY - rect.top
+        };
+      }
+
+      function findHitTarget(pt) {
+        // Check point targets first in concentration mode
+        for (let i = 0; i < hitTargets.length; i++) {
+          const t = hitTargets[i];
+          if (t.type === "point") {
+            const dx = pt.x - t.x;
+            const dy = pt.y - t.y;
+            if (Math.hypot(dx, dy) <= t.radius) {
+              return { type: "point", index: t.index };
+            }
+          }
+        }
+        for (let i = 0; i < hitTargets.length; i++) {
+          const t = hitTargets[i];
+          if (t.type === "interval") {
+            if (pt.x >= t.x && pt.x <= t.x + t.w && pt.y >= t.y && pt.y <= t.y + t.h) {
+              return { type: "interval", index: t.index };
+            }
+          }
+        }
+        return null;
+      }
+
+      canvas.addEventListener("mousemove", (evt) => {
+        const hit = findHitTarget(getPointerCoords(evt));
+        const prevKey = hoveredTarget ? `${hoveredTarget.type}:${hoveredTarget.index}` : "";
+        const nextKey = hit ? `${hit.type}:${hit.index}` : "";
+        if (prevKey !== nextKey) {
+          hoveredTarget = hit;
+          renderTable();
+          updateHoverReadout();
+          drawChart();
+        }
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        if (hoveredTarget !== null) {
+          hoveredTarget = null;
+          renderTable();
+          updateHoverReadout();
+          drawChart();
+        }
+      });
+
+      canvas.addEventListener("click", (evt) => {
+        const hit = findHitTarget(getPointerCoords(evt));
+        if (!hit) return;
+        if (hit.type === "point") {
+          selectedIntervalIdx = MILESTONE_POINTS[hit.index].intervalIdx;
+        } else if (hit.type === "interval") {
+          selectedIntervalIdx = hit.index;
+        }
+        renderTable();
+        updateHoverReadout();
+        drawChart();
+      });
+
+      modeButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeMode = btn.dataset.mode;
+          updateModeButtons();
+          drawChart();
+        });
+      });
+
+      exportPngBtn.addEventListener("click", () => {
+        try {
+          drawChart();
+          const dataUrl = canvas.toDataURL("image/png", 1.0);
+          const link = document.createElement("a");
+          link.download = `keeling-curve-${activeMode}-1986-2026.png`;
+          link.href = dataUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showStatus(`Downloaded PNG chart for mode: ${activeMode}.`, false);
+        } catch (_) {
+          showStatus("Unable to export PNG in this browser context.", true);
+        }
+      });
+
+      window.addEventListener("resize", drawChart, { passive: true });
+
+      updateModeButtons();
+      renderTable();
+      updateHoverReadout();
+      drawChart();
+    })();
+  </script>
+</body>
+</html>
